@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_VERSION: 10.0.x
+  NODE_VERSION: 22
+
+jobs:
+  backend:
+    name: Backend tests (${{ matrix.os }}, SQLite)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet restore ShiftOps.slnx
+      - run: dotnet build ShiftOps.slnx --no-restore -c Release -warnaserror
+      - run: dotnet test ShiftOps.slnx --no-build -c Release --logger "trx;LogFilePrefix=results" --results-directory TestResults
+      - name: Check the EF Core model has no un-migrated changes
+        if: runner.os == 'Linux'
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes -p src/ShiftOps.Api -c SqlServerShiftOpsDbContext
+          dotnet ef migrations has-pending-model-changes -p src/ShiftOps.Api -c SqliteShiftOpsDbContext
+
+  integration-sqlserver:
+    name: API integration tests (SQL Server)
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # Throwaway password for a CI-only container that never holds real data.
+          MSSQL_SA_PASSWORD: ShiftOps_CI_Only_123!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'ShiftOps_CI_Only_123!' -C -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
+    env:
+      TEST_SQLSERVER_CONNECTION: Server=localhost,1433;User Id=sa;Password=ShiftOps_CI_Only_123!;TrustServerCertificate=True
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet test tests/ShiftOps.IntegrationTests -c Release
+
+  frontend:
+    name: Frontend (typecheck, Vitest, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  windows-scripts:
+    name: Windows setup & test scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: setup.ps1 (restores, creates JWT user-secret, seeds SQLite demo DB)
+        shell: powershell
+        run: .\setup.ps1
+      - name: reseed.ps1
+        shell: powershell
+        run: .\reseed.ps1
+      - name: test.ps1 (all backend + frontend tests)
+        shell: powershell
+        run: .\test.ps1
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f src/ShiftOps.Api/Dockerfile -t shiftops-api .
+      - run: docker build -t shiftops-client client
