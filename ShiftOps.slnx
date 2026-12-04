@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShiftOps.Api/ShiftOps.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShiftOps.IntegrationTests/ShiftOps.IntegrationTests.csproj" />
+    <Project Path="tests/ShiftOps.UnitTests/ShiftOps.UnitTests.csproj" />
+  </Folder>
+</Solution>
