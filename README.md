@@ -7,7 +7,7 @@ supply ordering, end-of-shift reports and sales-vs-labour KPIs — the paperwork
 in one place.
 
 Built with **C# / ASP.NET Core 10 Web API, Entity Framework Core, SQL Server** (or SQLite) and a **React + TypeScript** dashboard.
-123 backend tests (xUnit) and 15 frontend tests (Vitest) run on Linux and Windows in GitHub Actions, including a
+130 backend tests (xUnit) and 15 frontend tests (Vitest) run on Linux and Windows in GitHub Actions, including a
 job that runs the API integration tests against a real SQL Server container.
 
 ![Dashboard](docs/screenshots/dashboard.png)
@@ -22,6 +22,7 @@ job that runs the API integration tests against a real SQL Server container.
 - [Architecture](#architecture)
 - [Database ERD](#database-erd)
 - [Getting started on Windows](#getting-started-on-windows)
+- [Deploy free on Render](#deploy-free-on-render)
 - [Demo logins](#demo-logins)
 - [API](#api)
 - [Running the tests](#running-the-tests)
@@ -332,6 +333,57 @@ On macOS/Linux the same `dotnet` and `npm` commands work; the `.ps1` scripts als
 
 See `src/ShiftOps.Api/appsettings.Development.example.json` for an example.
 
+## Deploy free on Render
+
+The repo is ready to run as **one free Render web service**. The root `Dockerfile` builds the React app and the .NET
+API into a single image, and ASP.NET Core serves the UI and the API from the same URL.
+
+**How it fits Render's free tier**
+
+| Free-tier limit | What ShiftOps does |
+|---|---|
+| No persistent disk; files are wiped on restart | SQLite in `/tmp`, **deleted and re-seeded with 30 days of demo data on every start** (`Database__ResetOnStartup=true`), so the demo is always fresh and its dates end "today" |
+| 512 MB RAM | Workstation GC + `DOTNET_GCConserveMemory`; the container uses about 115 MB |
+| Port chosen by Render | The API listens on the `PORT` environment variable |
+| No secrets in git | `render.yaml` tells Render to **generate** `Jwt__Key` |
+| Service sleeps after 15 minutes idle | The first visit after a nap takes about a minute to wake up (and gets fresh demo data) |
+
+### Step by step (about 10 minutes)
+
+1. **Make sure the code is on GitHub** in the `main` branch (it is: `akahilbatth62-bit/shiftops`).
+2. Go to **<https://render.com>** and click **Get Started**. Choose **Sign up with GitHub**. That's the easiest way
+   because Render can then see your repositories.
+3. In the Render Dashboard click **New +** (top right), then **Blueprint**.
+4. Under *Connect a repository*, find **shiftops**. If it isn't listed, click **Configure account** /
+   **Connect GitHub**, allow Render access to the `shiftops` repository, and come back.
+5. Click **Connect** next to the repo. Render reads `render.yaml` and shows one service: **shiftops**
+   (Web Service · Docker · Free).
+6. Type any **Blueprint name** (for example `shiftops`) and click **Deploy Blueprint** (called **Apply** on some screens).
+7. Click the **shiftops** service and open the **Logs** tab. The first build takes about 5–10 minutes
+   (it downloads .NET and Node and builds both). It's done when you see a message like `Your service is live 🎉` and the
+   status badge says **Live**.
+8. Click the URL at the top of the page, which looks like `https://shiftops-xxxx.onrender.com`. Sign in with a
+   [demo login](#demo-logins), or use the **Manager / Supervisor / Crew** buttons on the login page.
+9. The API docs are at `https://<your-url>/swagger`.
+
+From now on, **every push to `main` redeploys automatically** (`autoDeploy: true`).
+
+**Prefer clicking instead of a Blueprint?** New + → **Web Service** → pick the repo → set **Language/Runtime**
+to **Docker** → **Instance Type: Free** → under **Environment Variables** add `Jwt__Key` and click
+**Generate** for its value → **Create Web Service**. The other settings already default correctly in the `Dockerfile`.
+
+**Troubleshooting**
+
+| You see | Fix |
+|---|---|
+| The page takes ~1 minute to load | Normal on the free plan: the service was asleep |
+| Data you entered disappeared | By design: the free demo resets on every restart or deploy |
+| `Jwt:Key is not configured` in the logs | Add the `Jwt__Key` environment variable (Generate a value) and redeploy |
+| You were logged out after a redeploy | If you changed `Jwt__Key`, old tokens no longer work. Just sign in again |
+
+**Run the same image locally:** `docker build -t shiftops .` then
+`docker run -p 10000:10000 -e Jwt__Key=<any 32+ characters> shiftops` and open <http://localhost:10000>.
+
 ## Demo logins
 
 | Role | Username | Password | Lands on |
@@ -417,7 +469,7 @@ cd client; npm test                          # frontend only
 | Suite | Count | What it covers |
 |---|---|---|
 | `ShiftOps.UnitTests` | 84 | Order suggestion (case rounding, on-order stock), cash over/short and tolerance boundaries, waste/labour cost and %, every service against a real in-memory SQLite DB built from the migrations, validators, JWT claims, seeder, store-local dates |
-| `ShiftOps.IntegrationTests` | 39 | The real API in memory via `WebApplicationFactory`: login, 401/403 for each role, 400/404/409/422 ProblemDetails, full order workflow (suggest → edit → submit → receive → stock), shift report review, dashboard, Swagger |
+| `ShiftOps.IntegrationTests` | 46 | The real API in memory via `WebApplicationFactory`: login, 401/403 for each role, 400/404/409/422 ProblemDetails, full order workflow (suggest → edit → submit → receive → stock), shift report review, dashboard, Swagger, serving the React app (deep links, static files, API 404s) and reset-on-startup |
 | `client` (Vitest) | 15 | Cash calculation, `<CashSummary>`, `<LowStockList>`, role-based `<ProtectedRoute>`, login flow with mocked `fetch` |
 
 **Against SQL Server:** set `TEST_SQLSERVER_CONNECTION` (without a database name) and the integration tests create and
@@ -429,7 +481,8 @@ dotnet test tests/ShiftOps.IntegrationTests
 ```
 
 CI runs: backend tests on Ubuntu **and** Windows, integration tests against a SQL Server 2022 service container,
-a check that the EF model has no un-migrated changes, the frontend typecheck/tests/build, the Windows `.ps1`
+a check that the EF model has no un-migrated changes, the frontend typecheck/tests/build, the Render image (built, started
+with `PORT`, and smoke-tested through the UI, API and a demo login), the Windows `.ps1`
 scripts end to end, and both Docker image builds.
 
 ## Screenshots
@@ -460,6 +513,8 @@ ShiftOps.slnx
 │   ├── ShiftOps.UnitTests/
 │   └── ShiftOps.IntegrationTests/
 ├── client/                 React + TypeScript (Vite)
+├── Dockerfile              single-service image for Render (API + built React app)
+├── render.yaml             Render Blueprint (free web service)
 ├── docker-compose.yml
 ├── setup.ps1 · run.ps1 · test.ps1 · reseed.ps1
 └── .github/workflows/ci.yml

@@ -379,7 +379,7 @@ tests/
 │   ├── Rules/                   pure functions: order suggestion, cash, cost metrics
 │   ├── Services/                services against a real in-memory SQLite DB
 │   └── Validators/              FluentValidation rules
-└── ShiftOps.IntegrationTests/   39 tests — the real API over HTTP (in memory)
+└── ShiftOps.IntegrationTests/   46 tests — the real API over HTTP (in memory)
 ```
 
 **xUnit basics** (vs. Jest):
@@ -433,6 +433,11 @@ fake DOM (`jsdom`) and finds elements the way a user would (`getByLabelText('Use
 - `src/lib/useApi.ts` — a small "fetch on mount + reload" hook.
 - Vite's dev server **proxies `/api` to the .NET API** (`vite.config.ts`), and nginx does the same in Docker, so there
   is no CORS configuration at all.
+- **In production (Render) there is only one server.** The root `Dockerfile` builds the React app and copies
+  `dist/` into the API's `wwwroot`. `Program.cs` then calls `UseStaticFiles()` for the JS/CSS and
+  `MapFallbackToFile("index.html")` so deep links like `/shift-reports` still load the app after a refresh. A
+  separate `/api/{**rest}` route makes a mistyped API URL return a real 404 instead of the HTML page. This is the
+  .NET version of Express's `app.use(express.static('dist'))` plus `app.get('*', sendIndexHtml)`.
 - Charts use Recharts; each chart shows one series (no legend needed) and labour % and waste $ are separate charts
   because they have different scales.
 
@@ -494,7 +499,7 @@ fake DOM (`jsdom`) and finds elements the way a user would (`getByLabelText('Use
 > the real migrations, with a frozen clock and a fake current user. That's more realistic than EF's InMemory provider,
 > which ignores constraints. Integration tests use `WebApplicationFactory` to boot the whole API in memory and test
 > through HTTP: auth, role rules, validation, status codes and full workflows. In CI the same integration tests also
-> run against a real SQL Server container, plus Windows and Linux runs. That's 123 backend tests and 15 frontend tests.
+> run against a real SQL Server container, plus Windows and Linux runs. That's 130 backend tests and 15 frontend tests.
 
 **9. Why is "today" calculated with a time zone? What is `TimeProvider`?**
 > A closing shift that ends at 11:30 pm in Mississauga is already the next day in UTC, so using `DateTime.UtcNow.Date`
