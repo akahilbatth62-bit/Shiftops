@@ -7,7 +7,7 @@ supply ordering, end-of-shift reports and sales-vs-labour KPIs — the paperwork
 in one place.
 
 Built with **C# / ASP.NET Core 10 Web API, Entity Framework Core, SQL Server** (or SQLite) and a **React + TypeScript** dashboard.
-122 backend tests (xUnit) and 15 frontend tests (Vitest) run on Linux and Windows in GitHub Actions, including a
+123 backend tests (xUnit) and 15 frontend tests (Vitest) run on Linux and Windows in GitHub Actions, including a
 job that runs the API integration tests against a real SQL Server container.
 
 ![Dashboard](docs/screenshots/dashboard.png)
@@ -417,7 +417,7 @@ cd client; npm test                          # frontend only
 | Suite | Count | What it covers |
 |---|---|---|
 | `ShiftOps.UnitTests` | 84 | Order suggestion (case rounding, on-order stock), cash over/short and tolerance boundaries, waste/labour cost and %, every service against a real in-memory SQLite DB built from the migrations, validators, JWT claims, seeder, store-local dates |
-| `ShiftOps.IntegrationTests` | 38 | The real API in memory via `WebApplicationFactory`: login, 401/403 for each role, 400/404/409/422 ProblemDetails, full order workflow (suggest → edit → submit → receive → stock), shift report review, dashboard, Swagger |
+| `ShiftOps.IntegrationTests` | 39 | The real API in memory via `WebApplicationFactory`: login, 401/403 for each role, 400/404/409/422 ProblemDetails, full order workflow (suggest → edit → submit → receive → stock), shift report review, dashboard, Swagger |
 | `client` (Vitest) | 15 | Cash calculation, `<CashSummary>`, `<LowStockList>`, role-based `<ProtectedRoute>`, login flow with mocked `fetch` |
 
 **Against SQL Server:** set `TEST_SQLSERVER_CONNECTION` (without a database name) and the integration tests create and
