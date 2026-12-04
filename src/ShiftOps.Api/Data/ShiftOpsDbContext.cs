@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ShiftOps.Api.Domain;
 
 namespace ShiftOps.Api.Data;
@@ -30,6 +31,12 @@ public abstract class ShiftOpsDbContext : DbContext
     {
         // Money: 2 decimal places unless a property overrides it (unit costs use 4).
         configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
+
+        // Databases don't store DateTimeKind, so values read back as "Unspecified" and get serialized
+        // without a trailing "Z" — browsers would then treat them as LOCAL time. Every DateTime here is
+        // UTC by convention (the *Utc suffix), so mark them as UTC on the way out of the database.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
 
         // Store every enum as its name ("Manager", "Expired") instead of 0/1/2.
         configurationBuilder.Properties<Enum>().HaveConversion<string>().HaveMaxLength(32);
@@ -106,3 +113,8 @@ public abstract class ShiftOpsDbContext : DbContext
         b.Entity<ChecklistTask>(e => e.Property(c => c.Description).HasMaxLength(200).IsRequired());
     }
 }
+
+/// <summary>Writes DateTimes unchanged and reads them back with Kind = Utc.</summary>
+public class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+    v => DateTime.SpecifyKind(v, DateTimeKind.Utc));

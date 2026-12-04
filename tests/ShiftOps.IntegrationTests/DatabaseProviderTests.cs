@@ -18,3 +18,18 @@ public class DatabaseProviderTests(ShiftOpsApiFactory factory) : IClassFixture<S
         (await db.InventoryItems.CountAsync()).Should().BeGreaterThan(20);
     }
 }
+
+public class TimestampSerializationTests(ShiftOpsApiFactory factory) : IClassFixture<ShiftOpsApiFactory>
+{
+    /// <summary>Without an explicit "Z", browsers parse timestamps as local time and show the wrong hour.</summary>
+    [Fact]
+    public async Task Timestamps_read_from_the_database_are_serialized_as_utc()
+    {
+        var manager = await factory.ManagerAsync();
+        var json = await (await manager.GetAsync("/api/waste")).Content.ReadAsStringAsync();
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var createdAt = doc.RootElement[0].GetProperty("createdAtUtc").GetString();
+        createdAt.Should().EndWith("Z");
+    }
+}

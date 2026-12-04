@@ -63,7 +63,7 @@ public class WasteService(ShiftOpsDbContext db, ICurrentUser currentUser, Busine
             .Where(w => w.BusinessDate >= start && w.BusinessDate <= end);
         if (shift.HasValue) query = query.Where(w => w.Shift == shift.Value);
 
-        var entries = await query.OrderByDescending(w => w.BusinessDate).ThenByDescending(w => w.Id).ToListAsync(ct);
+        var entries = await query.OrderByDescending(w => w.BusinessDate).ThenByDescending(w => w.CreatedAtUtc).ToListAsync(ct);
         return entries.Select(w => w.ToDto()).ToList();
     }
 
