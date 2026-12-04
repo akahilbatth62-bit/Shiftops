@@ -21,6 +21,12 @@ using ShiftOps.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
+// Hosting platforms like Render tell the app which port to listen on via the PORT variable.
+// Locally it isn't set, so launchSettings.json / ASPNETCORE_URLS decide as usual.
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
 // ---------- Configuration ----------
 builder.Services.Configure<StoreOptions>(config.GetSection(StoreOptions.SectionName));
 builder.Services.Configure<JwtOptions>(config.GetSection(JwtOptions.SectionName));
@@ -132,6 +138,16 @@ var app = builder.Build();
 app.UseExceptionHandler();   // must be first so it catches errors from everything after it
 app.UseStatusCodePages();    // empty 401/403/404 responses get a ProblemDetails body too
 
+// Single-service deployment (Render): the Docker image puts the built React app in wwwroot,
+// so this one server hosts both the UI and the API on the same origin (no CORS needed).
+// Locally wwwroot doesn't exist and Vite serves the UI instead.
+var hasSpa = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
+if (hasSpa)
+{
+    app.UseDefaultFiles();   // "/" -> "/index.html"
+    app.UseStaticFiles();    // runs before authentication, so the UI's JS/CSS are public (the data is not)
+}
+
 if (config.GetValue("Swagger:Enabled", true))
 {
     app.UseSwagger();
@@ -143,7 +159,17 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
-app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous().ExcludeFromDescription();
+if (hasSpa)
+{
+    // React Router owns paths like /orders or /shift-reports: refreshing them must return index.html.
+    app.MapFallbackToFile("index.html").AllowAnonymous();
+    // ...but a mistyped API URL should be a real 404, not the HTML page.
+    app.Map("/api/{**rest}", () => Results.NotFound()).AllowAnonymous().ExcludeFromDescription();
+}
+else
+{
+    app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous().ExcludeFromDescription();
+}
 
 // `dotnet run -- --reseed` wipes the database, re-creates it and loads fresh demo data, then exits.
 if (args.Contains("--reseed"))

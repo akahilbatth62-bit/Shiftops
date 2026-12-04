@@ -19,4 +19,11 @@ public class DatabaseOptions
 
     /// <summary>Insert demo data (users, items, 30 days of history) if the database is empty.</summary>
     public bool SeedOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// Delete and re-create the database on every start. Used for the free Render demo:
+    /// its disk is wiped on restart anyway, and re-seeding keeps the 30 days of demo data ending "today".
+    /// Never turn this on for a real store.
+    /// </summary>
+    public bool ResetOnStartup { get; set; }
 }

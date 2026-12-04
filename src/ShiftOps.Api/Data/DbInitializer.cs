@@ -17,6 +17,7 @@ public static class DbInitializer
         var db = sp.GetRequiredService<ShiftOpsDbContext>();
         var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbInitializer");
 
+        reset |= options.ResetOnStartup;
         if (reset)
         {
             logger.LogWarning("Resetting database: all data will be deleted.");
