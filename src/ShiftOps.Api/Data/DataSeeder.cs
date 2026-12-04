@@ -124,7 +124,10 @@ public static class DataSeeder
         {
             var dayIndex = date.DayNumber - firstDay.DayNumber;
             var isToday = date == today;
-            var dayStartUtc = utcNow.Date.AddDays(date.DayNumber - today.DayNumber);
+            // Approximate local midnight in UTC (Toronto is UTC-5/-4); times below are local hours.
+            // At() clamps every timestamp to "now" so today's demo data never appears to be in the future.
+            var localMidnightUtc = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(5);
+            DateTime At(double localHours) => Min(localMidnightUtc.AddHours(localHours), utcNow.AddMinutes(-5));
 
             // ---------- Shift reports (today only has the Open shift so far) ----------
             var shifts = isToday ? new[] { ShiftType.Open } : new[] { ShiftType.Open, ShiftType.Close };
@@ -163,10 +166,10 @@ public static class DataSeeder
                     LabourHours = hours,
                     HourlyRate = HourlyRate,
                     LabourCost = CostMetrics.LabourCost(hours, HourlyRate),
-                    SubmittedAtUtc = dayStartUtc.AddHours(shift == ShiftType.Open ? 19 : 28), // 2pm / 11pm Toronto
+                    SubmittedAtUtc = At(shift == ShiftType.Open ? 14 : 23), // 2pm / 11pm
                     Notes = cash.Status == CashStatus.Balanced ? null : $"Drawer {cash.Status.ToString().ToLower()} by {Math.Abs(cash.OverShort):C}; recounted twice.",
                     ReviewedByUserId = reviewed ? manager.Id : null,
-                    ReviewedAtUtc = reviewed ? dayStartUtc.AddDays(1).AddHours(14) : null,
+                    ReviewedAtUtc = reviewed ? At(24 + 10) : null, // next morning
                     ManagerComment = reviewed && cash.Status != CashStatus.Balanced ? "Discussed with supervisor." : null,
                 };
                 var phaseTasks = shift == ShiftType.Open ? opening : closing;
@@ -185,7 +188,7 @@ public static class DataSeeder
             for (var i = 0; i < wasteCount; i++)
             {
                 var (item, reason, qty) = PickWaste(rng, items);
-                var shift = rng.Next(0, 2) == 0 ? ShiftType.Open : ShiftType.Close;
+                var shift = isToday || rng.Next(0, 2) == 0 ? ShiftType.Open : ShiftType.Close;
                 db.WasteEntries.Add(new WasteEntry
                 {
                     InventoryItemId = item.Id,
@@ -196,7 +199,7 @@ public static class DataSeeder
                     UnitCost = item.UnitCost,
                     TotalCost = CostMetrics.WasteCost(qty, item.UnitCost),
                     LoggedByUserId = rng.Next(0, 3) == 0 ? supervisor.Id : (rng.Next(0, 2) == 0 ? crew.Id : crew2.Id),
-                    CreatedAtUtc = dayStartUtc.AddHours(shift == ShiftType.Open ? 16 : 25).AddMinutes(rng.Next(0, 120)),
+                    CreatedAtUtc = At((shift == ShiftType.Open ? 11 : 20) + rng.Next(0, 120) / 60.0),
                 });
             }
 
@@ -208,7 +211,7 @@ public static class DataSeeder
                     BusinessDate = date,
                     Shift = ShiftType.Close,
                     CountedByUserId = supervisors[dayIndex % 2].Id,
-                    CreatedAtUtc = dayStartUtc.AddHours(28).AddMinutes(30),
+                    CreatedAtUtc = At(23.5),
                 };
                 var isLastCount = date == today.AddDays(-1);
                 foreach (var item in items)
@@ -236,9 +239,9 @@ public static class DataSeeder
                 {
                     Status = OrderStatus.Received,
                     CreatedByUserId = manager.Id,
-                    CreatedAtUtc = dayStartUtc.AddDays(-2).AddHours(15),
-                    SubmittedAtUtc = dayStartUtc.AddDays(-2).AddHours(16),
-                    ReceivedAtUtc = dayStartUtc.AddHours(12),
+                    CreatedAtUtc = At(-48 + 15),
+                    SubmittedAtUtc = At(-48 + 16),
+                    ReceivedAtUtc = At(7), // morning truck
                     ReceivedByUserId = supervisors[dayIndex % 2].Id,
                     Notes = $"{date.DayOfWeek} truck",
                 };
@@ -273,6 +276,8 @@ public static class DataSeeder
 
         await db.SaveChangesAsync(ct);
     }
+
+    private static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
 
     private static InventoryItem Item(string name, ItemCategory cat, string unit, decimal par, decimal cost, decimal caseSize) =>
         new() { Name = name, Category = cat, Unit = unit, ParLevel = par, UnitCost = cost, CaseSize = caseSize };

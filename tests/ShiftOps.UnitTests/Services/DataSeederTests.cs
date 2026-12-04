@@ -34,4 +34,22 @@ public class DataSeederTests
         hasher.VerifyHashedPassword(manager, manager.PasswordHash, DataSeeder.ManagerPassword)
             .Should().NotBe(PasswordVerificationResult.Failed);
     }
+
+    [Fact]
+    public async Task Seeded_timestamps_are_never_in_the_future()
+    {
+        using var t = new TestDb();
+        t.Db.Users.RemoveRange(t.Db.Users);
+        await t.Db.SaveChangesAsync();
+        var now = TestDb.FixedNow.UtcDateTime;
+
+        await DataSeeder.SeedAsync(t.Db, new PasswordHasher<User>(), TestDb.Today, now);
+
+        (await t.Db.ShiftReports.MaxAsync(r => r.SubmittedAtUtc)).Should().BeOnOrBefore(now);
+        (await t.Db.WasteEntries.MaxAsync(w => w.CreatedAtUtc)).Should().BeOnOrBefore(now);
+        (await t.Db.InventoryCounts.MaxAsync(c => c.CreatedAtUtc)).Should().BeOnOrBefore(now);
+        (await t.Db.SupplyOrders.MaxAsync(o => o.CreatedAtUtc)).Should().BeOnOrBefore(now);
+        (await t.Db.WasteEntries.AnyAsync(w => w.BusinessDate == TestDb.Today && w.Shift == ShiftType.Close))
+            .Should().BeFalse("today's closing shift hasn't happened yet");
+    }
 }
